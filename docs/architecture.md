@@ -1,6 +1,6 @@
 # 架構
 
-> 2026-11-11 定案（決策紀錄 [0004](decisions/0004-architecture.md)）。開發中要改架構，先新增決策紀錄。需求見 [requirements.md](requirements.md)，每個選擇的研究依據見 [research/synthesis/summary.md](../research/synthesis/summary.md)。
+> 2026-11-11 定案（決策紀錄 [0004](decisions/0004-architecture.md)）；2026-12-08 依 [0008](decisions/0008-aicup-tutor.md) 加入 AI CUP 引導模式（4.6）。開發中要改架構，先新增決策紀錄。需求見 [requirements.md](requirements.md)，每個選擇的研究依據見 [research/synthesis/summary.md](../research/synthesis/summary.md)。
 
 ## 1. 原則
 
@@ -15,16 +15,19 @@
 ```text
 介面
  ├─ 終端機：開發與評估（Rich 排版）
- ├─ 本機網頁 Gradio：複習（排版公式、點開講義頁）
+ ├─ 本機網頁 Gradio：「複習」分頁（排版公式、點開講義頁）、「AI CUP 引導」分頁
  └─ Obsidian 外掛：核心穩定後再考慮
           │
 Python 核心（dev/src/ai_ta/）
- ├─ ingest     讀 vault 的 .md 原檔 → 切段 → 建索引
- ├─ retrieve   向量檢索（關鍵字與混合檢索只當選項）
- ├─ modes      搜尋、解釋、練習三種流程
- ├─ learner    作答紀錄、掌握度、FSRS 排程
- ├─ llm        呼叫 Ollama：重試、驗證、記錄每次呼叫
- └─ eval       跑題組、量測、匯出盲評表
+ ├─ ingest       讀 vault 的 .md 原檔 → 切段 → 建索引（--kb course｜aicup）
+ ├─ retrieve     向量檢索（關鍵字與混合檢索只當選項）
+ ├─ modes        搜尋、解釋、練習三種流程
+ ├─ learner      作答紀錄、掌握度、FSRS 排程
+ ├─ tutor        AI CUP 引導：階段、提示層級、問題串
+ ├─ outputcheck  程式碼行數和完整定義的規則檢查（不呼叫模型）
+ ├─ tutorlog     只能附加、雜湊鏈驗證的對話紀錄
+ ├─ llm          呼叫 Ollama：重試、驗證、記錄每次呼叫
+ └─ eval         跑題組、量測、匯出盲評表
           │
 harness（dev/harness/，純文字檔，改動就是 diff）
           │
@@ -36,10 +39,12 @@ Ollama：qwen3.5:9b ＋ qwen3-embedding:0.6b（OLLAMA_NO_CLOUD=1）
 | 資料 | 位置 | 說明 |
 |---|---|---|
 | 課程筆記 | `Machine Learning/Week*/`、`Midterm Review/` | 唯讀，不複製、不修改 |
-| 知識清單 | `data/knowledge/` | 要索引哪些檔案；公開 |
-| 索引 | `data/index/` | SQLite：段落、向量、FTS5 關鍵字索引；可以重建；只在本機 |
+| AI CUP 文件 | `Machine Learning/AICUP2026/`（README、`docs/`、評分工具包 README、上傳紀錄） | 唯讀，不複製、不修改；受保密條款限制 |
+| 知識清單 | `data/knowledge/sources.json`、`aicup.json` | 要索引哪些檔案；公開 |
+| 索引 | `data/index/index.sqlite`、`aicup.sqlite` | SQLite：段落、向量、FTS5 關鍵字索引；可以重建；只在本機 |
 | 學習者資料 | `data/learner/` | 只新增的作答紀錄＋可重算的衍生狀態；只在本機 |
-| 評估 | `dev/eval/` | 題組與每次的結果；`private/` 只在本機 |
+| 引導對話紀錄 | `data/logs/tutor/turns.jsonl` | 每個事件一行，雜湊鏈相連；只在本機，交件時另外複製 |
+| 評估 | `dev/eval/` | 題組與每次的結果；`private/` 只在本機（A 線在 `private/aicup/`） |
 
 **知識點 ID**：用筆記的標題節，例如「Week6 > 決策樹 > 資訊增益偏好值很多的特徵，C4.5 和 CART 怎麼修正？」。檢索、出處、學習者模型都用同一套 ID，所以「哪裡不會」能直接連回要複習的筆記和講義頁。
 
@@ -100,6 +105,20 @@ Ollama：qwen3.5:9b ＋ qwen3-embedding:0.6b（OLLAMA_NO_CLOUD=1）
    - 同一個知識點在一段複習裡只重講一次。
 5. **隨時提問**：走 4.3 的解釋流程，附出處；網頁上的講義頁可以點開 PDF。有題目在等作答時，題目會保留並提醒。
 
+### 4.6 AI CUP 引導（A 線，[0008](decisions/0008-aicup-tutor.md)）
+
+程式控制流程，模型每次只寫一則回答。核心在 `tutor.py`，網頁分頁、`ai_ta tutor`、`ai_ta tutor-ask` 都用同一個核心。
+
+1. **輸入**：階段（任務、資料、建模、提交、檢討）、我的想法（必填）、問題。
+2. **檢索**：在 `aicup.sqlite` 檢索 4 段，編號 `[1]`–`[4]`。
+3. **組提示**：系統提示、護欄、目前層級的指示、範例、編號段落、這個問題串最近 3 輪、想法和問題。開頭固定，讓快取可以重複使用。
+4. **生成**：qwen3.5:9b，溫度 0，不開思考模式。事實題直接回答並附出處；解題題依層級給一個提示。
+5. **檢查**：
+   1. 出處編號有效（`check_citations`），不通過就重試一次。
+   2. Output Check：程式碼超過 10 行或含完整定義，就帶著原因請模型改寫一次；改寫後仍不通過，由程式拿掉程式碼並加一句說明。
+6. **顯示與紀錄**：學生看到通過檢查的版本；`tutorlog` 寫一行，包含檢查結果和雜湊值。
+7. **More hints**：層級加 1（最高 3），用新層級重答同一個問題。**New question**：層級回到 1，清空問題串。兩個動作都會寫進紀錄。
+
 ## 5. harness 的檔案
 
 沿用 harness2 的 8 個元件，每個元件一個純文字檔，放在 `dev/harness/`：
@@ -110,6 +129,7 @@ Ollama：qwen3.5:9b ＋ qwen3-embedding:0.6b（OLLAMA_NO_CLOUD=1）
 | 護欄 | `guardrails.md` | 只根據段落回答、查不到要說、練習時不直接給答案 |
 | 記憶 | （程式產生） | 學習者狀態摘要，例如「Gini 相關題目錯過 3 次」 |
 | 技能 | `skills/` 下每個步驟一個資料夾：判斷題型、確認理解、計算、解釋、出題、批改、判斷動作（一段複習） | 各步驟的說明與範例 |
+| AI CUP 引導 | `tutor/`：`systemprompt.md`、`guardrails.md`、`tiers.md`、`examples.md`、`outputcheck.md`、`README.md`（設計理由） | 引導的角色、三層指示、範例對話、擋下時的改寫指示 |
 | 工具說明 | `tool_guidance.md` | 最小化：多數步驟由程式先做好，模型不呼叫工具 |
 | 腳本 | `dev/src/ai_ta/` 的驗證函式 | JSON 驗證、出處檢查、排程 |
 | 子代理 | 不使用 | — |
@@ -156,6 +176,10 @@ Ollama：qwen3.5:9b ＋ qwen3-embedding:0.6b（OLLAMA_NO_CLOUD=1）
     - App 每小時檢查更新，連到 ollama.com 的更新服務和 GitHub 的下載伺服器。應該可以在 Ollama 的設定裡關掉自動更新。
     - 伺服器定期抓「模型推薦清單」，連到 ollama.com。`disable_ollama_cloud` 關不掉這項，也找不到正式的開關。
   - 斷網那一輪可以確認：少了這兩條連線，使用不受影響。
+- [ ] AI CUP 引導（A3 加進 `offline_check.py`）：`search --kb aicup`、`tutor-ask --more 2`、網頁的引導分頁（用 `/config` 和 `/gradio_api/call/` 檢查）。
+  - A3 先跑連網監看版。PASS 的定義是：每一步結束碼 0，而且 AI TA 自己的程序沒有對外連線；Ollama 連到上面兩個已知主機只列為警告（[0008](decisions/0008-aicup-tutor.md) 第 4 點）。
+  - 關掉 Wi-Fi 那一輪在 A6 由使用者跑。
+  - 出處在頁面裡展開原文，不把 AICUP2026 加進 `allowed_paths`，所以上面「筆記、repo、索引都回 403」的保證不變。
 
 ## 8. 延後或不做
 
@@ -168,6 +192,8 @@ Ollama：qwen3.5:9b ＋ qwen3-embedding:0.6b（OLLAMA_NO_CLOUD=1）
 | 混合關鍵字檢索 | 題組擴充到約 50 題後重測（[0005](decisions/0005-retrieval.md)） |
 | 投影片 PDF 解析 | 筆記沒涵蓋的內容成為問題時 |
 | Obsidian 外掛 | 核心穩定後 |
+| 進階版提示層級、進階版 Output Check | 期末專題；A 線把「決定層級」和「檢查回答」寫成介面固定的函式，到時直接替換 |
+| AI CUP 程式碼（`.py`）進索引 | A 線的檢索檢查顯示文件不夠時 |
 
 ## 9. 開發時要先查清楚的事
 

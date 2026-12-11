@@ -6,6 +6,8 @@ Guidance for AI coding tools working in this folder.
 
 A personal AI teaching assistant (AI TA) for the NCU Machine Learning course (Prof. Chia-Yu Lin, 2026 Fall). It is an offline, exam-style review assistant that runs a local model (qwen3.5:9b via Ollama), answers from the user's own course notes with citations, generates and grades quizzes, tracks weak points, and works as an agent. It is developed and evaluated on the midterm material; the course has no final exam.
 
+It also has an **AI CUP tutor mode** (track A in `docs/plan.md` 4.1, spec in `docs/decisions/0008-aicup-tutor.md`), required by the course's AI TA Building stages 1 and 2: it answers from the user's AI CUP 2026 docs in `../AICUP2026/` (read only), asks for the student's idea first, gives hints in three tiers, never shows more than 10 lines of code, and logs every turn in a hash-chained, append-only file.
+
 Read first:
 
 - `docs/plan.md`: goal, scope, folder rules, step order, decision log
@@ -21,13 +23,15 @@ Hard constraints:
 ## Workflow
 
 - Work one step at a time in the order given in `docs/plan.md`. Report when a step is done and wait for the user before starting the next one.
+- Exception: steps that `docs/plan.md` marks as a goal block (currently A1–A5) run back to back. Go on to the next step once the current step's done criteria pass, print each criterion with its evidence in the conversation, and commit locally (never push). Stop at the end of the block or at a stop condition in decision 0008 §7, and write a stop report.
 - Do not schedule dates or estimate durations.
 
 ## Public repository
 
 This folder is the public GitHub repo `DancinAndrew/offline-ai-ta`.
 
-- Never commit `records/`, `data/learner/`, `data/index/`, `research/pdfs/`, `dev/eval/private/`, course materials (they stay in `../Week*/` and `../Midterm Review/`), or questions copied from course materials.
+- Never commit `records/`, `data/learner/`, `data/index/`, `data/logs/`, `research/pdfs/`, `dev/eval/private/`, `reports/private/`, course materials (they stay in `../Week*/` and `../Midterm Review/`), or questions copied from course materials.
+- AI CUP material is under the organiser's NDA. No public file (harness, code, tests, docs, README, public reports) and no commit message may contain evaluation-kit text, data statistics, image file names, checksums or leaderboard scores.
 - Check `git status` before every commit.
 - Commits use the user's global git identity (their Gmail), the same as their other public repos.
 

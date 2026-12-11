@@ -9,8 +9,11 @@ dev/eval/private/
 # Rebuildable, and may contain excerpts of course materials
 data/index/
 
-# Model call logs contain my questions and the model's answers
+# Model call logs contain my questions and the model's answers (data/logs/tutor/ is the AI CUP tutor log)
 data/logs/
+
+# Reports that quote AI CUP material, which is under the organiser's NDA
+reports/private/
 
 # Python
 __pycache__/
