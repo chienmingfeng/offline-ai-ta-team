@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import statistics
 import time
 from collections import Counter
@@ -13,7 +14,7 @@ from rich.console import Console
 from rich.markdown import Markdown
 from rich.table import Table
 
-from . import config, evaluate, explain, index, ingest, learner, llm, practice, review
+from . import config, evaluate, explain, index, ingest, learner, llm, practice, review, tutor, tutorlog
 from .ingest import Chunk
 from .retrieve import Retriever
 
@@ -412,6 +413,138 @@ def _write_run(path: Path, meta: dict, records: list[dict]) -> None:
             f.write(json.dumps(record, ensure_ascii=False) + "\n")
 
 
+def _aicup_retriever(conn_holder: list) -> Retriever:
+    path = config.index_path("aicup")
+    if not path.exists():
+        raise SystemExit("No AI CUP index yet: run `index --kb aicup` and `embed --kb aicup` first.")
+    conn = index.connect(path)
+    conn_holder.append(conn)
+    return Retriever(conn, kb="aicup")
+
+
+def _print_tutor_reply(reply: tutor.TutorReply) -> None:
+    console.print(f"\n[bold]第 {reply.tier} 層[/bold]")
+    console.print(Markdown(reply.text))
+    if reply.passages:
+        console.print("[bold]出處[/bold]")
+        for line in reply.sources():
+            console.print(f"  {line}")
+    if reply.check:
+        c = reply.check
+        console.print(f"[dim]Output Check：程式碼 {c.code_lines} 行，完整定義 {'有' if c.full_definition else '無'}，"
+                      f"擋下 {'是' if c.blocked else '否'}，改寫 {'是' if c.rewritten else '否'}，"
+                      f"退路 {'是' if c.fallback else '否'}；出處編號 {'正確' if reply.citations_ok else '有誤'}"
+                      f"{'（重試過）' if reply.citation_retry else ''}；{reply.seconds:.1f} 秒，{len(reply.text)} 字[/dim]")
+
+
+def cmd_tutor(args: argparse.Namespace) -> int:
+    """The AI CUP tutor in the terminal: your idea first, then the question (decision 0008 §4)."""
+    conns: list = []
+    session = tutor.TutorSession(_aicup_retriever(conns), source="cli", stage=args.stage)
+    console.print(f"AI CUP 引導模式，階段：{tutor.STAGE_NAMES[session.stage]}。指令：/stage <名稱>、/more、/new、/quit"
+                  f"（階段：{'、'.join(tutor.STAGES)}）")
+    while True:
+        try:
+            idea = console.input(f"\n[bold]你的想法（第 {session.tier} 層）>[/bold] ").strip()
+        except EOFError:
+            break
+        if idea in ("/quit", "/exit"):
+            break
+        if idea == "/more":
+            _print_tutor_reply(session.more())
+            continue
+        if idea == "/new":
+            console.print(session.new_question())
+            continue
+        if idea.startswith("/stage"):
+            try:
+                session.set_stage(idea.split(maxsplit=1)[1].strip())
+                console.print(f"階段：{tutor.STAGE_NAMES[session.stage]}")
+            except (IndexError, ValueError):
+                console.print(f"階段要是 {'、'.join(tutor.STAGES)} 其中之一。")
+            continue
+        if not idea:
+            console.print(tutor.IDEA_REQUIRED)
+            continue
+        try:
+            question = console.input("[bold]問題>[/bold] ").strip()
+        except EOFError:
+            break
+        if not question:
+            console.print("請輸入問題。")
+            continue
+        _print_tutor_reply(session.ask(idea, question))
+    return 0
+
+
+def cmd_tutor_ask(args: argparse.Namespace) -> int:
+    """One question, then --more N presses of More hints; prints every tier's answer."""
+    conns: list = []
+    session = tutor.TutorSession(_aicup_retriever(conns), source="cli", stage=args.stage)
+    try:
+        _print_tutor_reply(session.ask(args.idea, args.question))
+    except tutor.IdeaRequired as exc:
+        console.print(str(exc))
+        return 2
+    for _ in range(args.more):
+        _print_tutor_reply(session.more())
+    console.print(f"[dim]log: {session.log.path}[/dim]")
+    return 0
+
+
+def cmd_tutor_verify(args: argparse.Namespace) -> int:
+    path = Path(args.log) if args.log else tutorlog.default_path()
+    result = tutorlog.verify(path)
+    if result.ok:
+        console.print(f"tutor-verify: OK, {result.lines} lines, chain intact; last hash {result.last_hash}")
+        return 0
+    console.print(f"tutor-verify: BROKEN at seq {result.first_bad_seq}: {result.reason} "
+                  f"({result.lines} lines verified before it)")
+    return 1
+
+
+def cmd_eval_tutor(args: argparse.Namespace) -> int:
+    """Run a question set through the tutor; each item has stage, idea, question (and optional more)."""
+    items = [json.loads(line) for line in Path(args.set).read_text(encoding="utf-8").splitlines() if line.strip()]
+    out = Path(args.out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    conns: list = []
+    retriever = _aicup_retriever(conns)
+    # Eval turns are not the student's own record: without AI_TA_TUTOR_LOG they go next to the results file.
+    log = tutorlog.TutorLog(None if os.environ.get("AI_TA_TUTOR_LOG") else out.with_name(out.stem + "-turns.jsonl"))
+    meta = {"version": evaluate.git_version(), "ollama": llm.ollama_version(), "model": config.GENERATION_MODEL,
+            "embedding_model": config.EMBEDDING_MODEL, "k": tutor.K, "options": tutor.OPTIONS,
+            "set": args.set, "questions": len(items), "log": str(log.path), "note": args.note or ""}
+    _write_run(out, meta, [])
+    retriever.search("暖機", k=1)
+    llm.chat([{"role": "user", "content": "請回覆「好」。"}], options={"num_predict": 5}, purpose="warmup")
+    records = []
+    for item in items:
+        session = tutor.TutorSession(retriever, source="eval", session_id=f"eval-{item['id']}", log=log,
+                                     stage=item["stage"])
+        replies = [session.ask(item["idea"], item["question"])]
+        replies += [session.more() for _ in range(item.get("more", 0))]
+        record = {"id": item["id"], "stage": item["stage"], "replies": [
+            {"tier": r.tier, "text": r.text, "chars": len(r.text), "seconds": round(r.seconds, 2),
+             "citations_ok": r.citations_ok, "citation_retry": r.citation_retry,
+             "cited": list(explain.check_citations(r.text, len(r.passages)).cited),
+             "check": r.check.record() if r.check else None,
+             "passages": [c.chunk_id for c in r.passages]} for r in replies]}
+        records.append(record)
+        with out.open("a", encoding="utf-8") as f:
+            f.write(json.dumps(record, ensure_ascii=False) + "\n")
+        first = record["replies"][0]
+        console.print(f"{item['id']}: {first['seconds']:5.1f} s  {first['chars']:4d} 字  cited {first['cited']}  "
+                      f"blocked={first['check']['blocked']}")
+    firsts = [r["replies"][0] for r in records]
+    console.print(f"median {statistics.median(f['seconds'] for f in firsts):.1f} s, "
+                  f"{statistics.median(f['chars'] for f in firsts):.0f} 字; citations ok "
+                  f"{sum(f['citations_ok'] for f in firsts)}/{len(firsts)}; blocked "
+                  f"{sum(f['check']['blocked'] for f in firsts)}")
+    console.print(f"[dim]saved {out}[/dim]")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="ai_ta", description="Offline AI TA for course review")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -457,6 +590,27 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--port", type=int, default=7860)
     p.add_argument("--open", action="store_true", help="open it in the default browser")
     p.set_defaults(func=cmd_web)
+
+    p = sub.add_parser("tutor", help="AI CUP tutor in the terminal: your idea, then the question; /more /new /stage /quit")
+    p.add_argument("--stage", default="task", choices=tutor.STAGES)
+    p.set_defaults(func=cmd_tutor)
+
+    p = sub.add_parser("tutor-ask", help="one AI CUP tutor question, then --more N presses of More hints")
+    p.add_argument("question")
+    p.add_argument("--stage", default="task", choices=tutor.STAGES)
+    p.add_argument("--idea", required=True, help="your own idea; required, as on the web page")
+    p.add_argument("--more", type=int, default=0, help="press More hints this many times after the answer")
+    p.set_defaults(func=cmd_tutor_ask)
+
+    p = sub.add_parser("tutor-verify", help="recompute the hash chain of the tutor log")
+    p.add_argument("--log", help="log file (default: AI_TA_TUTOR_LOG or data/logs/tutor/turns.jsonl)")
+    p.set_defaults(func=cmd_tutor_verify)
+
+    p = sub.add_parser("eval-tutor", help="run a question set (stage, idea, question) through the AI CUP tutor")
+    p.add_argument("--set", required=True, help="JSONL question set")
+    p.add_argument("--out", required=True, help="where to write the results (keep it under dev/eval/private/aicup/)")
+    p.add_argument("--note", help="what this run changed, saved in the results' meta")
+    p.set_defaults(func=cmd_eval_tutor)
 
     p = sub.add_parser("eval-retrieval", help="score retrieval against the gold sections of the eval set")
     p.add_argument("--k", type=int, default=5)
