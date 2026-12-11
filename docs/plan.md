@@ -200,7 +200,12 @@ AI-TA/                      GitHub：DancinAndrew/offline-ai-ta（公開）
 ```
 
 **進度**：
-- A 線：A0 完成（2026-12-08）。
+- A 線：A0 完成（2026-12-08）；A1–A5 完成（2026-12-11，goal 區段）。下一步是 A6（我來做）。
+  - A1：AI CUP 索引 318 段，檢索前 5 名命中 9/10；課程索引維持 782 段。
+  - A2、A3：`dev/harness/tutor/`；`tutor.py`、`outputcheck.py`、`tutorlog.py`、網頁的引導分頁；連網監看版的 `offline_check` PASS。
+  - A4：3 輪，保留第 1、2 輪，第 3 輪還原；記錄在 `dev/harness/EXPERIENCE.md` 的「A 線」一節。
+  - A5：報告草稿 `reports/2026-12-11-aicup-tutor-build.md`（和中文版）；影片腳本 `reports/private/aicup-tutor-video-script.md`（只留本機）。
+  - 待我決定：2026-11-16 新增的第 11 週筆記讓課程索引重建後變成 802 段。為了「課程索引不變」，目前的課程索引仍是原本的 782 段，要不要把第 11 週加進去由我決定。
 - 第 0–3 步已完成，第 4 步取消。
 - 第 5 步只剩斷網驗收（併進 A6）和核對參考答案。
 - 第 6 步進行中，範圍見 [0007](decisions/0007-review-session.md)。
