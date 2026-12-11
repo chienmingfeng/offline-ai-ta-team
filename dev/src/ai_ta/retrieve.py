@@ -22,8 +22,9 @@ class Hit:
 
 class Retriever:
     def __init__(self, conn: sqlite3.Connection, *, chunking: str = "heading",
-                 model: str = config.EMBEDDING_MODEL) -> None:
+                 model: str = config.EMBEDDING_MODEL, kb: str = "course") -> None:
         self.conn = conn
+        self.kb = kb
         self.chunking = chunking
         self.model = model
         self.chunks = index.load_chunks(conn, chunking)
@@ -37,7 +38,7 @@ class Retriever:
 
     def vector(self, query: str, k: int) -> list[tuple[int, float]]:
         ids, matrix = self._vectors()
-        q = np.asarray(llm.embed([index.query_text(self.model, query)], self.model)[0], dtype=np.float32)
+        q = np.asarray(llm.embed([index.query_text(self.model, query, self.kb)], self.model)[0], dtype=np.float32)
         scores = matrix @ (q / np.linalg.norm(q))
         order = np.argsort(-scores)[:k]
         return [(ids[i], float(scores[i])) for i in order]

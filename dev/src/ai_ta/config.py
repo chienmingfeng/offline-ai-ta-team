@@ -18,6 +18,26 @@ LEARNER_DIR = Path(os.environ.get("AI_TA_LEARNER_DIR", DATA_DIR / "learner"))
 HARNESS_DIR = REPO_ROOT / "dev" / "harness"
 EVAL_DIR = REPO_ROOT / "dev" / "eval"
 
+# Knowledge bases (decision 0008 §2). "course" keeps the paths above; "aicup" reads the AI CUP 2026 docs, and
+# everything it produces (runs, eval sets, tutor logs from trials) stays in the git-ignored private folder.
+KNOWLEDGE_BASES = ("course", "aicup")
+AICUP_PRIVATE_DIR = EVAL_DIR / "private" / "aicup"
+# The tutor's turn log is a graded deliverable and append-only; trials point this elsewhere (decision 0008 §4).
+TUTOR_LOG = Path(os.environ.get("AI_TA_TUTOR_LOG", LOG_DIR / "tutor" / "turns.jsonl"))
+
+
+def manifest_path(kb: str = "course") -> Path:
+    return KNOWLEDGE_MANIFEST if kb == "course" else DATA_DIR / "knowledge" / f"{kb}.json"
+
+
+def index_path(kb: str = "course") -> Path:
+    return INDEX_DB if kb == "course" else DATA_DIR / "index" / f"{kb}.sqlite"
+
+
+def runs_dir(kb: str = "course") -> Path:
+    """Where eval output goes: AI CUP runs restate NDA-covered material, so they never go to dev/eval/runs."""
+    return EVAL_DIR / "runs" if kb == "course" else AICUP_PRIVATE_DIR / "runs"
+
 OLLAMA_URL = os.environ.get("AI_TA_OLLAMA_URL", "http://localhost:11434")
 GENERATION_MODEL = os.environ.get("AI_TA_MODEL", "qwen3.5:9b")
 

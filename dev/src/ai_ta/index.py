@@ -52,6 +52,16 @@ QUERY_TEMPLATES = {
     ),
     "embeddinggemma-2:270m": "task: search result | query: {query}",
 }
+# Query instructions for other knowledge bases (decision 0008 §2); the course keeps QUERY_TEMPLATES unchanged.
+KB_QUERY_TEMPLATES = {
+    "aicup": {
+        "qwen3-embedding:0.6b": (
+            "Instruct: Given a student's question about the AI CUP competition documents (task, data, labels, "
+            "scoring, rules, submissions, and the team's own analysis), retrieve the document section that "
+            "answers it\nQuery: {query}"
+        ),
+    },
+}
 DOCUMENT_TEMPLATES = {
     "embeddinggemma-2:270m": "title: {title} | text: {text}",
 }
@@ -62,6 +72,7 @@ def embed_key(chunk: Chunk) -> str:
 
 
 def connect(path: Path = config.INDEX_DB, *, check_same_thread: bool = True) -> sqlite3.Connection:
+    """``config.index_path(kb)`` gives the file of each knowledge base."""
     """check_same_thread=False lets the web page's worker threads use it; its queue runs one request at a time."""
     path.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(path, check_same_thread=check_same_thread)
@@ -123,12 +134,13 @@ def document_text(model: str, chunk: Chunk) -> str:
     return template.format(title=chunk.location, text=text) if template else text
 
 
-def query_text(model: str, query: str) -> str:
-    template = QUERY_TEMPLATES.get(model)
+def query_text(model: str, query: str, kb: str = "course") -> str:
+    templates = QUERY_TEMPLATES if kb == "course" else KB_QUERY_TEMPLATES.get(kb, QUERY_TEMPLATES)
+    template = templates.get(model)
     return template.format(query=query) if template else query
 
 
-def embed_chunks(conn: sqlite3.Connection, model: str, chunking: str) -> int:
+def embed_chunks(conn: sqlite3.Connection, model: str, chunking: str, *, truncate: bool | None = None) -> int:
     """Embed chunks whose text has no cached vector for ``model``; returns how many were embedded."""
     chunks = load_chunks(conn, chunking)
     keys = dict(conn.execute("SELECT id, embed_key FROM chunks WHERE chunking = ?", (chunking,)).fetchall())
@@ -137,7 +149,7 @@ def embed_chunks(conn: sqlite3.Connection, model: str, chunking: str) -> int:
     for cid, chunk in chunks.items():
         if keys[cid] not in cached:
             todo.setdefault(keys[cid], chunk)
-    vectors = llm.embed([document_text(model, c) for c in todo.values()], model)
+    vectors = llm.embed([document_text(model, c) for c in todo.values()], model, truncate=truncate)
     conn.executemany("INSERT OR REPLACE INTO vectors (embed_key, model, vector) VALUES (?, ?, ?)",
                      [(key, model, np.asarray(v, dtype=np.float32).tobytes()) for key, v in zip(todo, vectors)])
     conn.commit()

@@ -60,10 +60,16 @@ def ollama_version(timeout: float = 5) -> str:
         return "unknown"
 
 
-def embed(texts: list[str], model: str, *, batch_size: int = 16, timeout: float = 600) -> list[list[float]]:
+def embed(texts: list[str], model: str, *, batch_size: int = 16, timeout: float = 600,
+          truncate: bool | None = None) -> list[list[float]]:
+    """truncate=False makes Ollama fail on input longer than the model's context instead of cutting it
+    silently (its default is to cut). None leaves the field out, as before (decision 0008 §2)."""
     vectors: list[list[float]] = []
     for i in range(0, len(texts), batch_size):
-        data = _post("/api/embed", {"model": model, "input": texts[i : i + batch_size]}, timeout)
+        payload: dict[str, Any] = {"model": model, "input": texts[i : i + batch_size]}
+        if truncate is not None:
+            payload["truncate"] = truncate
+        data = _post("/api/embed", payload, timeout)
         vectors.extend(data["embeddings"])
     return vectors
 

@@ -22,6 +22,10 @@ FENCE = re.compile(r"^\s*(```|~~~)")
 
 MAX_SECTION_CHARS = 3000   # longer sections are split into parts
 PART_TARGET_CHARS = 2500
+# Hard cap for one chunk. Splitting at blank lines outside code fences can leave a long table or code block
+# in one piece; only parts over this cap are cut again, at line ends (decision 0008 §2). It is above the
+# longest course chunk (3546), so the course index keeps its chunks and ids.
+HARD_MAX_CHARS = 4000
 FIXED_WINDOW_CHARS = 850   # about 512 tokens at 1.66 characters per token
 FIXED_STEP_CHARS = 700     # 150 characters of overlap
 
@@ -66,6 +70,7 @@ class Chunk:
 
 
 def load_manifest(path: Path = config.KNOWLEDGE_MANIFEST) -> Manifest:
+    """Read a manifest; ``config.manifest_path(kb)`` gives the path of each knowledge base."""
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
         return Manifest(
@@ -144,7 +149,27 @@ def _parts(text: str, start: int, end: int) -> list[tuple[int, int]]:
             part_start = last_cut
         last_cut = cut
     parts.append((part_start, end))
-    return [(a, b) for a, b in parts if text[a:b].strip()]
+    capped = [span for a, b in parts for span in _force_split(text, a, b)]
+    return [(a, b) for a, b in capped if text[a:b].strip()]
+
+
+def _force_split(text: str, start: int, end: int, limit: int = HARD_MAX_CHARS) -> list[tuple[int, int]]:
+    """Cut a span longer than ``limit`` at line ends, code fences or not; a single longer line is cut by length."""
+    if end - start <= limit:
+        return [(start, end)]
+    spans, part_start, pos = [], start, start
+    for line in text[start:end].splitlines(keepends=True):
+        line_end = pos + len(line)
+        if line_end - part_start > limit and pos > part_start:
+            spans.append((part_start, pos))
+            part_start = pos
+        while line_end - part_start > limit:   # one line longer than the limit
+            spans.append((part_start, part_start + limit))
+            part_start += limit
+        pos = line_end
+    if part_start < end:
+        spans.append((part_start, end))
+    return spans
 
 
 def _has_body(raw: str) -> bool:

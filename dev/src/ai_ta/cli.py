@@ -22,30 +22,37 @@ MIN_QUIZ_SECTION_CHARS = 200  # sections shorter than this rarely support a real
 
 
 def cmd_index(args: argparse.Namespace) -> int:
-    manifest = ingest.load_manifest()
+    manifest = ingest.load_manifest(config.manifest_path(args.kb))
     chunks = ingest.load_chunks(manifest)
-    with index.connect() as conn:
+    with index.connect(config.index_path(args.kb)) as conn:
         count = index.rebuild(conn, chunks)
     by_kind = Counter(c.chunking for c in chunks)
     files = len({c.file for c in chunks})
     console.print(f"indexed {count} chunks from {files} notes: {dict(by_kind)}")
+    heading = [c for c in chunks if c.chunking == "heading"]
+    if heading:
+        longest = max(heading, key=lambda c: len(c.text))
+        console.print(f"longest heading chunk: {len(longest.text)} characters ({longest.chunk_id})")
     return 0
 
 
 def cmd_embed(args: argparse.Namespace) -> int:
     models = config.EMBEDDING_MODELS if args.model == "all" else (args.model,)
     chunkings = ("heading", "fixed") if args.chunking == "all" else (args.chunking,)
-    with index.connect() as conn:
+    # The AI CUP index must not lose text to silent truncation (decision 0008 §2): Ollama fails instead.
+    truncate = False if args.kb != "course" else None
+    with index.connect(config.index_path(args.kb)) as conn:
         for model in models:
             for chunking in chunkings:
-                added = index.embed_chunks(conn, model, chunking)
-                console.print(f"{model} / {chunking}: embedded {added} new chunks")
+                added = index.embed_chunks(conn, model, chunking, truncate=truncate)
+                console.print(f"{model} / {chunking}: embedded {added} new chunks"
+                              + ("" if truncate is None else f" (truncate: {str(truncate).lower()})"))
     return 0
 
 
 def cmd_search(args: argparse.Namespace) -> int:
-    with index.connect() as conn:
-        retriever = Retriever(conn, chunking=args.chunking, model=args.model)
+    with index.connect(config.index_path(args.kb)) as conn:
+        retriever = Retriever(conn, chunking=args.chunking, model=args.model, kb=args.kb)
         for rank, hit in enumerate(retriever.search(args.query, k=args.k, method=args.method), start=1):
             pages = "、".join(dict.fromkeys(link.label for link in hit.chunk.page_links))
             console.print(f"[bold]{rank}.[/bold] {hit.chunk.location}  [dim]({hit.score:.3f})[/dim]")
@@ -197,6 +204,10 @@ def _check_gold(conn, items: list[dict]) -> None:
 
 
 def cmd_eval_retrieval(args: argparse.Namespace) -> int:
+    if args.set_file:
+        return _eval_retrieval_file(args)
+    if args.kb != "course":
+        raise SystemExit("--kb other than course needs --set-file (the built-in sets are about the course notes).")
     items, by_id = _eval_items(args)
     models = config.EMBEDDING_MODELS if args.models == "all" else tuple(args.models.split(","))
     scores = []
@@ -222,6 +233,49 @@ def cmd_eval_retrieval(args: argparse.Namespace) -> int:
     out.write_text(json.dumps({"version": evaluate.git_version(), "ollama": llm.ollama_version(), "k": args.k,
                                "sets": args.sets, "split": args.split,
                                "questions": len(items), "scores": [s.__dict__ for s in scores]},
+                              ensure_ascii=False, indent=2), encoding="utf-8")
+    console.print(f"[dim]saved {out.relative_to(config.REPO_ROOT)}[/dim]")
+    return 0
+
+
+def _eval_retrieval_file(args: argparse.Namespace) -> int:
+    """Score a set file with fields id, category, question, gold (heading chunk ids); hit = any gold in top k."""
+    path = Path(args.set_file)
+    items = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    rows = []
+    with index.connect(config.index_path(args.kb)) as conn:
+        retriever = Retriever(conn, model=args.models.split(",")[0], kb=args.kb)
+        known = {c.chunk_id for c in retriever.chunks.values()}
+        missing = {i["id"]: [g for g in i["gold"] if g not in known] for i in items}
+        missing = {k: v for k, v in missing.items() if v}
+        if missing:
+            raise SystemExit("Gold sections missing from the index:\n" +
+                             "\n".join(f"  {k}: {', '.join(v)}" for k, v in missing.items()))
+        for item in items:
+            hits = retriever.search(item["question"], k=args.k, method="vector")
+            ranked = [h.chunk.chunk_id for h in hits]
+            rank = next((r for r, cid in enumerate(ranked, start=1) if cid in item["gold"]), None)
+            files = Counter(h.chunk.file for h in hits)
+            rows.append({"id": item["id"], "category": item["category"], "rank": rank, "top": ranked,
+                         "top_file_share": files.most_common(1)[0]})
+    table = Table(title=f"Retrieval on {path.name} ({len(items)} questions, top {args.k}, kb {args.kb})")
+    for column in ("id", "category", "rank", "most common file in top k"):
+        table.add_column(column)
+    for r in rows:
+        file, n = r["top_file_share"]
+        table.add_row(r["id"], r["category"], str(r["rank"] or "miss"), f"{file} ({n}/{args.k})")
+    console.print(table)
+    hit = sum(bool(r["rank"]) for r in rows)
+    by_cat: dict[str, list[int]] = {}
+    for r in rows:
+        by_cat.setdefault(r["category"], []).append(bool(r["rank"]))
+    console.print(f"hits in top {args.k}: {hit}/{len(rows)}; by category: "
+                  + ", ".join(f"{c} {sum(v)}/{len(v)}" for c, v in by_cat.items()))
+    out_dir = config.runs_dir(args.kb)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    out = out_dir / f"{time.strftime('%Y-%m-%d-%H%M')}-retrieval.json"
+    out.write_text(json.dumps({"version": evaluate.git_version(), "ollama": llm.ollama_version(), "kb": args.kb,
+                               "k": args.k, "set_file": str(path), "hits": hit, "rows": rows},
                               ensure_ascii=False, indent=2), encoding="utf-8")
     console.print(f"[dim]saved {out.relative_to(config.REPO_ROOT)}[/dim]")
     return 0
@@ -362,11 +416,14 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="ai_ta", description="Offline AI TA for course review")
     sub = parser.add_subparsers(dest="command", required=True)
 
-    sub.add_parser("index", help="cut the notes into chunks and build the keyword index").set_defaults(func=cmd_index)
+    p = sub.add_parser("index", help="cut the notes into chunks and build the keyword index")
+    _add_kb(p)
+    p.set_defaults(func=cmd_index)
 
     p = sub.add_parser("embed", help="compute embeddings for the indexed chunks")
     p.add_argument("--model", default=config.EMBEDDING_MODEL, help="model name, or 'all' for every candidate")
     p.add_argument("--chunking", default="heading", choices=["heading", "fixed", "all"])
+    _add_kb(p)
     p.set_defaults(func=cmd_embed)
 
     p = sub.add_parser("search", help="search mode: list matching note sections without generation")
@@ -375,6 +432,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--method", default=config.RETRIEVAL_METHOD, choices=["hybrid", "vector", "keyword"])
     p.add_argument("--chunking", default="heading", choices=["heading", "fixed"])
     p.add_argument("--model", default=config.EMBEDDING_MODEL)
+    _add_kb(p)
     p.set_defaults(func=cmd_search)
 
     p = sub.add_parser("ask", help="explanation mode: a short answer with citations to the notes")
@@ -406,6 +464,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--methods", default="keyword,vector,hybrid", help="comma-separated: keyword, vector, hybrid")
     p.add_argument("--models", default=config.EMBEDDING_MODEL,
                    help="comma-separated embedding models, or 'all' for the step-5 candidates (must be installed)")
+    p.add_argument("--set-file", help="score a JSONL file with id, category, question, gold instead of the built-in sets")
+    _add_kb(p)
     _add_eval_options(p)
     p.set_defaults(func=cmd_eval_retrieval)
 
@@ -416,6 +476,11 @@ def build_parser() -> argparse.ArgumentParser:
     _add_eval_options(p)
     p.set_defaults(func=cmd_eval_explain)
     return parser
+
+
+def _add_kb(p: argparse.ArgumentParser) -> None:
+    p.add_argument("--kb", default="course", choices=config.KNOWLEDGE_BASES,
+                   help="knowledge base: course notes (default) or the AI CUP docs")
 
 
 def _add_eval_options(p: argparse.ArgumentParser) -> None:

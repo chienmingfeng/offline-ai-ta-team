@@ -1,0 +1,17 @@
+{
+  "description": "AI CUP 2026 documents the tutor mode indexes (decision 0008 §2). Paths are relative to the vault root (the folder above this repo). The files are read in place, never copied or changed.",
+  "include": [
+    "AICUP2026/README.md",
+    "AICUP2026/docs/*.md",
+    "AICUP2026/data/raw/evaluation_kit/README.md",
+    "AICUP2026/submissions/LOG.md"
+  ],
+  "exclude_files": [],
+  "exclude_heading_keywords": [],
+  "notes": {
+    "AICUP2026/CLAUDE.md": "Instructions for AI coding tools, not competition knowledge; not matched by the include patterns.",
+    "*.py": "Code is not indexed: heading-based chunking does not fit code. Revisit only if the retrieval check shows a need.",
+    "AICUP2026/docs/*.pdf": "Only Markdown is read; the registration rules PDF is not matched.",
+    "docs/public_gap_analysis.md (large file)": "Kept. Decision 0008 §2: exclude it only if a question category misses entirely in the top 5 and the top 5 are mostly from this file. In the A1 retrieval check (9/10 hits, every category hit) no category missed; the one miss (data-2) had its top 5 mostly from the evaluation kit README, not this file. This file did fill 4 of the top 5 for data-1 and labels-1, whose gold sections still ranked in the top 5. Revisit if A4 shows answers built on this file instead of the rules."
+  }
+}
