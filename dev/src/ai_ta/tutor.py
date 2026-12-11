@@ -30,6 +30,9 @@ STAGE_NAMES = {"task": "任務與規則", "data": "資料", "modeling": "建模"
 MAX_TIER = 3
 HISTORY_TURNS = 3        # turns of this thread the model sees, counted from the last New question
 K = 4                    # passages per answer, numbered [1]-[4]
+# Passages come from a wider pool, at most one per top-level section of a file. One running log in the AI CUP
+# docs is split into many parts and otherwise fills all four slots (A4 round 2).
+POOL = 20
 OPTIONS = {"temperature": 0.0, "top_p": 0.8, "top_k": 20, "presence_penalty": 0.0, "num_predict": 900, "seed": 7}
 TUTOR_DIR = "tutor"
 
@@ -74,6 +77,23 @@ class TutorReply:
 
     def sources(self) -> list[str]:
         return [f"[{n}] {c.location}（{c.file}）" for n, c in enumerate(self.passages, start=1)]
+
+
+def section_key(chunk: Chunk) -> tuple[str, str]:
+    return chunk.file, chunk.heading_path[1] if len(chunk.heading_path) > 1 else ""
+
+
+def diverse(hits, k: int) -> list[Chunk]:
+    """The top k chunks, at most one per (file, top-level section), in ranking order."""
+    picked, seen = [], set()
+    for hit in hits:
+        key = section_key(hit.chunk)
+        if key not in seen:
+            seen.add(key)
+            picked.append(hit.chunk)
+        if len(picked) == k:
+            break
+    return picked
 
 
 def harness_section(text: str, heading: str) -> str:
@@ -161,7 +181,7 @@ class TutorSession:
             raise ValueError("請輸入問題。")
         self.tier = next_tier(self.tier, "ask")
         started = time.perf_counter()
-        self.passages = [h.chunk for h in self.retriever.search(f"{question}\n{idea}", k=K)]
+        self.passages = diverse(self.retriever.search(f"{question}\n{idea}", k=POOL), K)
         reply = self._answer(idea, question, more=False)
         reply.seconds = time.perf_counter() - started
         self.thread.append(Turn(idea, question, reply.text, self.tier))

@@ -172,6 +172,14 @@ class TutorTest(unittest.TestCase):
         s.ask("想法", "問題")
         self.assertEqual(self.rows()[0]["reply"], "改寫後的版本 [1]")
 
+    def test_passages_are_one_per_top_level_section(self):
+        def c(file, *path):
+            return Chunk(f"{file}#{'>'.join(path)}", "heading", file, ("T",) + path, 2, 1, 0, 1, "x", ())
+        hits = [Hit(c("a.md", "log", "p1"), 1), Hit(c("a.md", "log", "p2"), 1), Hit(c("a.md", "rules"), 1),
+                Hit(c("b.md", "log"), 1), Hit(c("a.md", "log", "p3"), 1), Hit(c("c.md"), 1), Hit(c("d.md", "x"), 1)]
+        picked = tutor.diverse(hits, 4)
+        self.assertEqual([x.chunk_id for x in picked], ["a.md#log>p1", "a.md#rules", "b.md#log", "c.md#"])
+
     def test_unknown_stage(self):
         s, _ = self.session()
         with self.assertRaises(ValueError):
