@@ -1,15 +1,13 @@
 # AI CUP Tutor Mode: Build Report (AI TA Building, Stage 1)
 
-**Andrew Hsueh** · Machine Learning (Prof. Chia-Yu Lin), National Central University, Fall 2026 · draft 2026-12-11
+**Andrew Hsueh** · Machine Learning (Prof. Chia-Yu Lin), National Central University, Fall 2026 · 2026-12-11
 Repository: <https://github.com/DancinAndrew/offline-ai-ta> · [中文版](2026-12-11-aicup-tutor-build.zh-TW.md)
 
-Video: <!-- VIDEO LINK -->
-
-> Draft written by the coding agent in the A1–A5 goal block. A6 (the author) runs the Wi-Fi-off check, records the video, adds its link and the last hash of the hand-in turn log, and finalizes the text.
+Video: <https://youtu.be/y7khLHcmlYM>
 
 ## Summary
 
-The offline AI TA I built for midterm review now has a second mode: a guided tutor for the AI CUP 2026 competition. The competition is over, so the tutor helps me understand my own competition repository: the task and rules, the data, my modeling choices, the submissions, and the post-mortem. It runs on the same local model (Qwen3.5-9B through Ollama) and works fully offline.
+The offline AI TA I built for midterm review now has a second mode: a guided tutor for the AI CUP 2026 competition. The competition is over, so the tutor helps me understand my own competition repository: the task and rules, the data, my modeling choices, the submissions, and the post-mortem. It runs on the same local model (Qwen3.5-9B through Ollama) and needs no internet connection: a check that watched every network connection found none made by the AI TA.
 
 The tutor follows the course's basic design. The program enforces the rules and the prompt sets the tone:
 
@@ -67,7 +65,7 @@ The prompt files are plain text in `dev/harness/tutor/`, and its `README.md` giv
 ## 4. Hint tiers and Output Check
 
 - **Tier state** (`tutor.py`) holds the stage, the tier and the current thread. `next_tier(tier, event)` is the single place that decides the tier ('ask' keeps it, 'more' raises it to at most 3, 'new' resets it to 1). The advanced version, where the program judges whether the student is still stuck, can replace this function without touching its callers.
-- **More hints** re-answers the same question at the next tier with no new text. At tier 3 the button is disabled and says so. Before any question it only shows a note. Neither case calls the model.
+- **More hints** re-answers the same question at the next tier with no new text. The model gets it as a follow-up in the same chat: the previous reply is the assistant's turn and the request for the next tier is the student's next turn. At tier 3 the button is disabled and says so. Before any question it only shows a note. Neither case calls the model.
 - **Output Check** (`outputcheck.py`) uses no model. It counts the non-blank lines inside code fences plus code-looking lines outside them (a tested list of Python patterns), and it detects complete `def`/`class` definitions in or out of fences. A blocked reply goes back to the model once with the reasons and the tier rule. If the rewrite still fails, the program removes the code and appends a note, or shows a fixed message when little text is left. Each tier allows 10 lines, so a fact answer can still show a short JSON format example. "No code at tiers 1–2" is left to the prompt.
 - **Trial on the real model.** With guardrails in place, a request for full code got a 4-line snippet at tier 3, which was not blocked. As planned, a test reply over 10 lines with a complete function was fed to the check. It was blocked, rewritten by the model, and the rewrite passed with 0 code lines.
 - **Turn log** (`tutorlog.py`). There is one JSON line per event (question, More hints, New question), recording the source, session, stage, tier, idea, question, final reply, passages, Output Check result, model and harness commit. Each line's hash is SHA-256 over the previous hash plus the line's canonical JSON. `tutor-verify` returns exit code 0 for an intact chain and 1, with the first broken `seq`, otherwise. An edited copy of a trial log was caught at the edited line.
@@ -81,6 +79,7 @@ The prompt files are plain text in `dev/harness/tutor/`, and its `README.md` giv
 | An example of "treat a plausible guess as a hypothesis" helped its target question but hurt two others | Not kept, reverted | +13 → +5 (round 3) |
 | The networked offline check could not see the tutor tab: Gradio switches tabs in the browser | Read `/config` for the tab, then call `/gradio_api/call/tutor_ask` with the standard library | Offline check: PASS, with the tab found and answered |
 | Ollama's embed endpoint silently truncates long input by default | `truncate: false` for the AI CUP index, plus a hard chunk cap | Embed run without errors |
+| In a trial before recording, More hints repeated the previous tier word for word at temperature 0 (with the previous reply and the request pasted into one message, the model copied both) | The previous reply goes in as the assistant's turn and the request for the next tier as the student's next turn | Tiers 1, 2 and 3 differ in the recorded thread; two new unit tests, 169 tests pass |
 | Trial runs must not write into the graded turn log | `AI_TA_TUTOR_LOG` redirects the log; evaluation runs default to a file next to their results | The real log was untouched during development |
 
 Tuning method: an 8-question set from my own questions in the competition's coding sessions. Each round compared the tutor's answers with Claude's answers to the same idea and question; the Claude answers were generated once by fresh subagents with no documents. Each round changed one component, and a fresh blind judge saw the two answers as A/B in random order. The kept version (round 2) had a median of 23.5 s and 316 characters per answer, with valid citations in 8/8 answers. Details are in `dev/harness/EXPERIENCE.md`, "A 線".
@@ -89,10 +88,10 @@ Tuning method: an 8-question set from my own questions in the competition's codi
 
 - **Small, noisy comparisons.** The tuning used 8 questions and one judge per round. One question can move the net score by 4, so a single round cannot separate small effects from noise. The ideas in the tuning set were written by the agent, not by me. The stage-2 comparison uses a separate set with my own ideas.
 - **Responding to the idea is still uneven.** In the kept version, 4 of 8 answers still lost to Claude on "the student's own thinking". Claude's answers were about three times longer and spent that length testing the student's reasoning.
-- **Tier 3 sometimes repeats tier 2** for the same question. Tuning measured tier 1 only.
+- **The difference between tiers was checked on the recorded thread only.** After the More hints fix, tiers 2 and 3 were not measured on the whole question set; tuning measured tier 1 only.
 - **The tutor sometimes treats records in my repo as things the student already did**, when the question was about the rules.
-- **The hash chain proves order, not authorship.** Someone who recomputes the whole chain after editing it is not detected, so the last hash at hand-in is recorded in this report (A6).
-- **Offline check.** The check in this draft ran with the network on, monitoring sockets: the AI TA's own processes made no outside connections. The strict Wi-Fi-off run is part of A6.
+- **The hash chain proves order, not authorship.** Someone who recomputes the whole chain after editing it is not detected, so the last hash at hand-in is recorded here: after the demo video, the hand-in log `data/logs/tutor/turns.jsonl` had 5 lines, `tutor-verify` returned OK, and the last hash was `87022288a19d8191e5f46b42c7ca3b189356fc0122156d68003174146b752f9d`.
+- **Offline check.** The check ran with the network on while monitoring every connection: the AI TA's own processes made none. It was not repeated with Wi-Fi turned off.
 
 ## 7. Files
 

@@ -120,8 +120,14 @@ def passages_block(chunks: list[Chunk]) -> str:
     return "\n\n".join(f"[{n}] {c.location}\n{clean_text(c.text)}" for n, c in enumerate(chunks, start=1))
 
 
-def user_prompt(stage: str, passages: list[Chunk], history: list[Turn], idea: str, question: str,
-                more: bool = False) -> str:
+def more_note(tier: int) -> str:
+    """What More hints asks for. Without it the model, at temperature 0, repeated the previous tier word for word."""
+    rule = harness_section(explain.harness_text(f"{TUTOR_DIR}/tiers.md"), f"第 {tier} 層")
+    return (f"我按了 More hints，現在是第 {tier} 層。你上一則回答我已經看過了，不要重複它的句子；"
+            f"這一次只給上一則沒有的新內容，照這一層的規則：\n{rule}")
+
+
+def user_prompt(stage: str, passages: list[Chunk], history: list[Turn], idea: str, question: str) -> str:
     """Passages, then the recent turns of this thread, then the idea and the question (decision 0008 §3)."""
     parts = [f"文件段落：\n\n{passages_block(passages)}"]
     if history:
@@ -130,8 +136,6 @@ def user_prompt(stage: str, passages: list[Chunk], history: list[Turn], idea: st
             lines += [f"學生的想法：{turn.idea}", f"學生的問題：{turn.question}", f"助教（第 {turn.tier} 層）：{turn.reply}"]
         parts.append("這個問題串的前幾輪：\n\n" + "\n".join(lines))
     parts.append(f"目前階段：{STAGE_NAMES[stage]}")
-    if more:
-        parts.append("學生按了 More hints：請用目前的層級，重新回答同一個問題，比上一次多給一層的提示。")
     parts.append(f"學生的想法：{idea}\n學生的問題：{question}")
     return "\n\n".join(parts)
 
@@ -204,9 +208,20 @@ class TutorSession:
         return reply
 
     def _answer(self, idea: str, question: str, more: bool) -> TutorReply:
-        history = self.thread[-HISTORY_TURNS:]
-        messages = [{"role": "system", "content": system_prompt(self.tier)},
-                    {"role": "user", "content": user_prompt(self.stage, self.passages, history, idea, question, more)}]
+        if more:
+            # More hints is a follow-up in the same chat: the previous reply is the assistant's turn and the
+            # request for the next tier is the user's turn. Pasted into one user message instead, the 9B model
+            # repeated the previous reply (and the instruction) word for word.
+            previous = self.thread[-1]
+            history = self.thread[:-1][-(HISTORY_TURNS - 1):]
+            messages = [{"role": "system", "content": system_prompt(self.tier)},
+                        {"role": "user", "content": user_prompt(self.stage, self.passages, history, idea, question)},
+                        {"role": "assistant", "content": previous.reply},
+                        {"role": "user", "content": more_note(self.tier)}]
+        else:
+            history = self.thread[-HISTORY_TURNS:]
+            messages = [{"role": "system", "content": system_prompt(self.tier)},
+                        {"role": "user", "content": user_prompt(self.stage, self.passages, history, idea, question)}]
         text = self._generate(messages)
         citation = explain.check_citations(text, len(self.passages))
         retried = False

@@ -175,9 +175,11 @@ harness 放在 `dev/harness/tutor/`：
   - 影片腳本：`reports/private/aicup-tutor-video-script.md`。每個計分功能各一個鏡頭：先說想法再提問、More hints 1→2→3、New question 歸零、硬要完整程式被擋下並改寫、紀錄檔和 `tutor-verify`、出處、關掉 Wi-Fi 還能用。
 - **第 2 階段**：
   - 報告用題組：`dev/eval/private/aicup/reported.jsonl`。五個階段各至少 2 題，排除調整用的來源。想法由我寫，兩邊用一模一樣的措辭。
+  - AI TA 那一側（2026-12-11 補記）：我自己在網頁的引導分頁問，存在交件紀錄 `data/logs/tutor/turns.jsonl`；同一批提問也當五個階段的使用紀錄。
   - Claude 那一側：我自己在新開的 claude.ai 對話裡問，匯出到 `../AICUP2026/records/stage2-claude/`。
   - 11 個 AICUP Claude Code 對話原檔照原樣複製到 `../AICUP2026/records/claude-code/`，只新增、不修改。
   - 分析和心得：`reports/private/<日期>-aicup-tutor-comparison.md` 和 `.zh-TW.md`。心得由我自己寫，agent 只檢查字數，和有沒有寫出想法怎麼改變。
+  - 交件：報告定稿、兩邊紀錄、分析和心得的副本放 `../HW4-AI_TA_Building/`（2026-12-11 補記）。
 
 ### 7. goal 的執行規則
 

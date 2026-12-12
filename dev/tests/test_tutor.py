@@ -180,6 +180,22 @@ class TutorTest(unittest.TestCase):
         picked = tutor.diverse(hits, 4)
         self.assertEqual([x.chunk_id for x in picked], ["a.md#log>p1", "a.md#rules", "b.md#log", "c.md#"])
 
+    def test_more_sends_the_previous_reply_as_the_assistant_turn(self):
+        s, chat = self.session()
+        first = s.ask("想法", "問題一")
+        s.more()
+        messages = chat.calls[-1]
+        self.assertEqual([m["role"] for m in messages], ["system", "user", "assistant", "user"])
+        self.assertEqual(messages[2]["content"], first.text)
+        self.assertIn("現在是第 2 層", messages[3]["content"])
+        self.assertNotIn(first.text, messages[1]["content"])
+
+    def test_more_note_names_the_new_tier_and_forbids_repeating(self):
+        note = tutor.more_note(2)
+        self.assertIn("現在是第 2 層", note)
+        self.assertIn("不要重複", note)
+        self.assertIn("說出一到兩個可以試的方法", note)
+
     def test_unknown_stage(self):
         s, _ = self.session()
         with self.assertRaises(ValueError):

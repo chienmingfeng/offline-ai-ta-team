@@ -2,7 +2,7 @@
 
 機器學習課（中央大學，林家瑜教授，2026 Fall）貫穿整學期的專題：自己做一個 **AI 助教（AI TA）**，用它來複習、出題、給實作練習，並和它合作完成 AI Cup 與期末專題。
 
-> 整理自課程資料（2026-10-19，2026-11-11、2026-12-06 更新），規格以教授最新公告為準。這份只記課程端的要求；本專案自己的目標與步驟見 [plan.md](plan.md)。
+> 整理自課程資料（2026-10-19，2026-11-11、2026-12-06、2026-12-11 更新），規格以教授最新公告為準。這份只記課程端的要求；本專案自己的目標與步驟見 [plan.md](plan.md)。
 
 ## 課綱的要求
 
@@ -19,17 +19,11 @@ Week 2 課堂補充（教授口述）：基礎模型（foundation model）是通
 | 項目 | 比重 | 內容 |
 |---|---|---|
 | AI TA Building | 30% | 三個階段：做 AI CUP 助教 15%、比賽中和 AI TA 合作 10%、AI CUP 班內排名 5%（2026-12-06 公告，見下一節；取代原本的 15%＋15%） |
-| Final Project | 25% | 主題：Personalized and Extended Functions of AI TA |
+| Final Project | 25% | 4 人一組，選一位組員的 AI TA 擴充功能（2026-12-11 公告，見「期末專題」一節；取代課綱的配分） |
 | Netflix HW | 15% | 交 AI 互動紀錄與分析結果（在 `Machine Learning/HW2-Netflix_ML/`） |
 | Bonus | 最多 2% | Share the AI Cup Progress |
 
-期末專題細節（課綱 p.22–26）：
-
-- 4 人一組（人類），英文報告，簡報加 2 分鐘影片。
-- 需上傳 AI 互動紀錄，並做 AI TA 的延伸功能（extension functions）。
-- 評分：Report 25%、Presentation 20%（同儕排名）、Originality 15%、Performance 20%、Presentation video 20%。Most Popular Award 前三名加 8／5／3 分。
-
-投影片把「進階版提示層級」和「進階版輸出檢查」標為期末專題的內容（見下一節）。
+課綱 p.22–26 原本的期末專題（主題 Personalized and Extended Functions of AI TA；英文報告、簡報加 2 分鐘影片；Report 25%、Presentation 20%、Originality 15%、Performance 20%、Presentation video 20%）已被 2026-12-11 的公告取代，見「期末專題」一節。
 
 這門課沒有期末考。
 
@@ -37,7 +31,7 @@ Week 2 課堂補充（教授口述）：基礎模型（foundation model）是通
 
 來源：[AI TA Building for AI Cup v2](../../Week13/AI_TA_Building_for_AICup_v2.pdf)。投影片第 2 頁寫「詳細規則、題組和評分標準之後公布」，但第 10–12 頁已經有評分表。
 
-- **期限**：第 1、2 階段可以交到 2026-12-22（投影片沒寫）。
+- **期限**：第 1、2 階段可以交到 2026-12-22（投影片沒寫）。新的課程日程表（2026-12-11）在第 16 週（12/21）寫「AI Cup Deadline」，比這個早一天；以哪一天為準還沒確認，保守起見當成 12/21。
 - **時間上的矛盾**：第 2 階段要「比賽期間」兩邊都問，但結果提交 12/04 就截止了。決定事後補做對照，不另外問教授（2026-12-06）。
 
 - **目標改了**：AI TA 要針對 AI CUP，不是一般機器學習；用它幫自己比 AI CUP，並把它調到接近 GPT／Claude 的程度。
@@ -89,16 +83,62 @@ Week 2 課堂補充（教授口述）：基礎模型（foundation model）是通
 
 依班內排名給分，對照表和 [AICUP2026 README](../../AICUP2026/README.md) 相同（1–5 名 100 分，55 名以後 70 分）。投影片另外提到每週更新的班級排行榜。
 
+## 期末專題：Extend Your AI TA（2026-12-11 公告）
+
+來源：Final Project.pdf（8 頁）、eeClass 公告文字、Indivisual Report.docx（範本）。
+
+- **分組**：4 人一組。討論後選一位組員的 AI TA 當基底，在上面設計、實作擴充功能。
+- **必做升級**：進階版提示層級、進階版輸出檢查（規格見上一節的基本版／進階版對照表）。
+- **擴充功能**：以修正基底 AI TA 的弱點為主（第 2 階段發現的問題，例如提示詞、RAG、提示規則），額外功能加分。投影片舉的例子：
+  - LoRA 微調：用引導式對話微調 Qwen，讓它引導得更穩定。
+  - 加入 AI Agent 技術：例如給提示前先跑程式或檢查資料。
+  - 引導練習：出練習題，再一步一步引導學生解。
+  - 引導複習：學生先自己整理重點，TA 再用提示補缺漏。
+- **擴充功能的三個部分**：
+  - 提案（動手前的一頁計畫）：用誰的 AI TA、為什麼；第 2 階段發現的弱點和修法；其他打算做的功能（選填）；分工。
+  - 實作：整合進 AI TA、可以實際使用；提示層級和輸出檢查仍然要套用。
+  - 評估：證明 TA 引導得更好。修正的部分，拿**第 2 階段的題目**在新舊版本上各跑一次；額外功能用新題目，比較功能關閉和開啟；引用對話說明差異。
+
+| 類別 | 項目 | 分數 |
+|---|---|---|
+| 進階提示層級（15） | 偵測學生卡住；提示依學生的想法調整 | 15 |
+| 進階輸出檢查（10） | 判斷是不是完整解答的程式碼；改寫成提示 | 10 |
+| 擴充功能（45） | 提案（1 頁）：基底 AI TA、功能、價值、分工 | 5 |
+| | 實作：整合進 AI TA、可以使用 | 25 |
+| | 評估：功能加入前後的真實對話比較 | 15 |
+| 程式、文件、展示（30） | 程式：擴充後的 AI TA 整套能從頭跑到尾 | 5 |
+| | 文件：README 加系統說明（改了什麼、設計、分工） | 10 |
+| | 簡報兼展示影片，約 15 分鐘：介紹 AI TA 和擴充功能、示範擴充功能的使用 | 15 |
+
+合計 100 分，佔學期成績 25%。
+
+- **繳交**：程式和文件上傳 eeClass；影片連結填課程的 Google 表單（連結在 eeClass 公告）。
+- **影片**：簡報要用英文；不能用 AI 報告（Can not report by AI），要本人講。
+- **個人部分（Indivisual Report.docx）**：要交（2026-12-11 確認）。範本標題是「Machine Learning Final Paper」，每位組員各寫：
+  - 專題開發的心得（中文或英文）。
+  - 自己的工作內容和貢獻比例（表格：姓名、學號、工作內容、百分比）。
+- **期限**（新的課程日程表）：12/28 繳交期末專題，12/29–1/1 同儕互評，1/5 公布總成績。
+- **還不確定**：
+  - 個人部分交在哪裡（評分表沒有這一項）。
+  - 原本課綱的 Most Popular Award 加分還有沒有。
+
 ## 時程
 
-> 教授已重新排程，下表是原課綱的安排，實際上課時間未定。截至 2026-11-11，LLM、RAG、Ollama 都還沒上。
+> 新的課程日程表（2026-12-11 取得），取代原課綱 p.11 的安排。下表只列和 AI TA、AI Cup、期末專題有關的週次。
 
-| 週 | 日期 | 和 AI TA 有關的內容 |
-|---|---|---|
-| 7 | 10/19 | LLM、RAG、**Build Ollama Model**（起點） |
-| 13 | 11/30 | Interface、AI Agent；**把介面／AI agent 加進 AI TA** |
-| 15 | 12/14 | 分享如何在 AI Cup 中和 AI TA 合作；**繳交期末專題** |
-| 16 | 12/21 | 期末專題同儕互評 |
+| 週 | 日期 | 上課內容 | 作業與期限 |
+|---|---|---|---|
+| 2 | 9/14 | Introduction to AI、Introduction to ML | 報名 AI Cup |
+| 11 | 11/16 | 期中考解答、DNN、**LLM、RAG、Build Ollama Model** | |
+| 14 | 12/7 | Interface、AI Agent | **把介面／AI agent 加進 AI TA** |
+| 15 | 12/14 | Defect detection project sharing | |
+| 16 | 12/21 | 分享如何在 AI Cup 中和 AI TA 合作 | **AI Cup Deadline**（AI TA Building） |
+| 17 | 12/28 | **繳交期末專題** | |
+| 18 | 12/29–1/1 | 期末專題同儕互評 | |
+| — | 1/5 | 公布總成績 | |
+| — | 1/8 | Bonus 認證截止 | |
+
+其他週：9/28、10/26 放假；11/2 期中考；11/9 LINE 參訪；11/30 AOI Defect detection 作業。
 
 ## AI Cup
 
@@ -116,6 +156,8 @@ Week 2 課堂補充（教授口述）：基礎模型（foundation model）是通
 - [課綱 Syllabus](../../Week1/1.%20Syllabus.pdf)：p.9 教學方式、p.11 時程、p.19 配分、p.22–26 期末專題
 - [AI Cup 報名規則](../../Week7/課程PPT/AICUP2026_Registration_Rules.pdf)
 - [AI TA Building for AI Cup v2](../../Week13/AI_TA_Building_for_AICup_v2.pdf)：三個階段、引導式助教、評分表（2026-12-06 下載）
+- 新的課程日程表：使用者提供的截圖（2026-12-11）
+- Final Project.pdf、Indivisual Report.docx：期末專題規格和個人部分範本（2026-12-11 下載，目前在 `~/Downloads/`）
 - [AICUP2026 專案 README](../../AICUP2026/README.md)：比賽時程
 - [Week 2 筆記：Introduction to AI & ML](../../Week2/機器學習%20Week2：Introduction%20to%20AI%20&%20ML.md)：第 167 行，AI TA 個人化
 - [HW2 Netflix](../../HW2-Netflix_ML/)：同樣要交 AI 互動紀錄
