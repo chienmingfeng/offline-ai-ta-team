@@ -5,6 +5,21 @@ Repository: <https://github.com/DancinAndrew/offline-ai-ta> · [中文版](2026-
 
 Video: <https://youtu.be/y7khLHcmlYM>
 
+Video index (about 3 minutes):
+
+| Time | What it shows |
+|---|---|
+| 0:00 | The tutor mode; the offline check under connection monitoring passes |
+| 0:17 | The two tabs and choosing a stage; Send stays grey until an idea is written |
+| 0:38 | A fact question: a direct answer with a source number on every sentence |
+| 0:55 | Opening the source passages to match the numbers |
+| 1:05 | New question resets to tier 1; a solving question gets a direction and a question back |
+| 1:22 | More hints moves to tier 2 |
+| 1:36 | Again to tier 3: a short example of at most 10 lines |
+| 1:59 | Output Check: an injected 11-line reply with a full function is blocked and rewritten |
+| 2:20 | The log: `tutor-verify` passes; editing one line of a copy is caught at that line |
+| 2:36 | The three tuning rounds and the More hints fix |
+
 ## Summary
 
 The offline AI TA I built for midterm review now has a second mode: a guided tutor for the AI CUP 2026 competition. The competition is over, so the tutor helps me understand my own competition repository: the task and rules, the data, my modeling choices, the submissions, and the post-mortem. It runs on the same local model (Qwen3.5-9B through Ollama) and needs no internet connection: a check that watched every network connection found none made by the AI TA.
@@ -90,7 +105,7 @@ Tuning method: an 8-question set from my own questions in the competition's codi
 - **Responding to the idea is still uneven.** In the kept version, 4 of 8 answers still lost to Claude on "the student's own thinking". Claude's answers were about three times longer and spent that length testing the student's reasoning.
 - **The difference between tiers was checked on the recorded thread only.** After the More hints fix, tiers 2 and 3 were not measured on the whole question set; tuning measured tier 1 only.
 - **The tutor sometimes treats records in my repo as things the student already did**, when the question was about the rules.
-- **The hash chain proves order, not authorship.** Someone who recomputes the whole chain after editing it is not detected, so the last hash at hand-in is recorded here: after the demo video, the hand-in log `data/logs/tutor/turns.jsonl` had 5 lines, `tutor-verify` returned OK, and the last hash was `87022288a19d8191e5f46b42c7ca3b189356fc0122156d68003174146b752f9d`.
+- **The hash chain proves order, not authorship.** Someone who recomputes the whole chain after editing it is not detected, so the last hash is recorded at each milestone. Stage 1: after the demo video, the hand-in log `data/logs/tutor/turns.jsonl` had 5 lines, `tutor-verify` returned OK, and the last hash was `87022288a19d8191e5f46b42c7ca3b189356fc0122156d68003174146b752f9d`. Stage 2: the 10 questions were appended to the same log, which then had 25 lines and the last hash `02c4bf17aa062ef9f4c314ce103993279ed13ee3bcbf34c6759517c00315c118`.
 - **Offline check.** The check ran with the network on while monitoring every connection: the AI TA's own processes made none. It was not repeated with Wi-Fi turned off.
 
 ## 7. Files
